@@ -23,11 +23,16 @@ DATA_DIR: Path = PROJECT_ROOT / "data"
 RAW_DIR: Path = DATA_DIR / "raw"
 COLLECTED_DIR: Path = DATA_DIR / "collected"
 RESULTS_DIR: Path = PROJECT_ROOT / "results"
+INDEX_DIR: Path = DATA_DIR / "index"
 
 
 def collected_path(task: str, model: str) -> Path:
     """One JSONL file per (task, model)."""
     return COLLECTED_DIR / f"{task}__{_slug(model)}.jsonl"
+
+
+def index_dir(task: str) -> Path:
+    return INDEX_DIR / task
 
 
 def results_path(task: str, model: str) -> Path:

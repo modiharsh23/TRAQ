@@ -10,7 +10,7 @@ from pathlib import Path
 
 from traq.config import load_config
 from traq.logging_utils import setup_logging
-from traq.paths import collected_path, results_path
+from traq.paths import collected_path, index_dir, results_path
 
 logger = logging.getLogger("traq")
 
@@ -123,6 +123,30 @@ def cmd_calibrate(args) -> int:
     return 0
 
 
+def cmd_build_index(args) -> int:
+    from traq.data.corpus import corpus_from_dpr, read_passages
+    from traq.retrieval.dense import FaissDenseRetriever
+
+    cfg = _cfg(args)
+    if bool(args.passages) == bool(args.from_dpr):
+        logger.error("give exactly one of --passages FILE or --from-dpr")
+        return 2
+    passages = (
+        read_passages(args.passages, args.limit)
+        if args.passages
+        else corpus_from_dpr(cfg["task"], limit=args.limit)
+    )
+    out = Path(args.out) if args.out else index_dir(cfg["task"])
+    logger.info("embedding %d passages -> %s", len(passages), out)
+    FaissDenseRetriever.build(
+        passages, out, cfg["retrieval"]["context_encoder"], cfg["device"], args.batch_size
+    )
+    logger.info(
+        "index ready. Next: traq collect --task %s --set retrieval.index_path=%s", cfg["task"], out
+    )
+    return 0
+
+
 def cmd_convert(args) -> int:
     from traq.data import write_jsonl
     from traq.data.legacy import convert_legacy
@@ -161,6 +185,15 @@ def main(argv: list[str] | None = None) -> int:
         else:
             sp.add_argument("--data", help="input path (default derived from task/model)")
         sp.set_defaults(fn=fn)
+    sp = sub.add_parser("build-index", help="embed passages and build a FAISS index")
+    _common(sp)
+    sp.add_argument("--passages", help="passages .jsonl ({id,text}) or DPR .tsv")
+    sp.add_argument("--from-dpr", action="store_true", help="pool passages from the DPR dev file")
+    sp.add_argument("--limit", type=int, help="cap questions (--from-dpr) or passages (--passages)")
+    sp.add_argument("--batch-size", type=int, default=64)
+    sp.add_argument("--out", help="index directory (default data/index/<task>)")
+    sp.set_defaults(fn=cmd_build_index)
+
     sp = sub.add_parser("convert-legacy", help="convert original TRAQ pickles to JSONL")
     _common(sp)
     sp.add_argument("--src", required=True, help="original collected_data folder")

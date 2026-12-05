@@ -15,7 +15,7 @@ retrieval:
   top_k: 20
   question_encoder: facebook/dpr-question_encoder-multiset-base
   context_encoder: facebook/dpr-ctx_encoder-multiset-base
-  index_path: null
+  index_path: null         # null -> data/index/<task> (built by `traq build-index`)
 
 generation:
   backend: mock            # mock | openai | llama2

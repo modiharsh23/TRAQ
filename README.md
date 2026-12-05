@@ -25,12 +25,23 @@ variants **pac_bonf**, **pac_traq**. Works from any directory.
 pip install -e ".[retrieval,openai]"          # or .[llama] for open models
 cp .env.example .env                           # add OPENAI_API_KEY
 python scripts/download_data.py --task nq      # DPR dev set, sha256-pinned in data/checksums.json
-# build a FAISS index once (FaissDenseRetriever.build), then:
-traq collect  --task nq --model gpt-3.5 --set generation.backend=openai \
-              --set retrieval.index_path=data/index/wiki
+
+# 1. build a FAISS index (embeds passages with DPR; use a GPU for anything big)
+traq build-index --task nq --from-dpr --limit 500      # laptop-scale: passages from 500 dev questions
+#   or your own corpus:  traq build-index --task nq --passages my_passages.jsonl   # {"id","text"} per line (or DPR .tsv)
+
+# 2. collect: retrieve, sample answers per passage, cluster -> data/collected/nq__<model>.jsonl
+traq collect  --task nq --model gpt-3.5 --limit 500 --set generation.backend=openai
+# 3. calibrate + evaluate, then plot
 traq evaluate --task nq --model gpt-3.5 --alpha 0.2 --seed 15
 traq plot     --task nq --model gpt-3.5
 ```
+
+`--from-dpr` pools the positive/negative passages shipped in the DPR dev file, so it is a small corpus
+and absolute retrieval numbers will not match the paper's (which used the 21M-passage Wikipedia dump). Use
+`--passages` with the full Wikipedia TSV (`psgs_w100.tsv`) to match it; that needs a GPU and several hours.
+Cost warning: `collect` makes (questions x top_k) LLM calls with `n_samples` samples each; try `--limit 20` first.
+To use the paper's already-collected data instead, convert it: `traq convert-legacy --task nq --model chatgpt --src <collected_data>`.
 
 ## Layout
 
@@ -41,7 +52,7 @@ src/traq/
   paths.py                  PROJECT_ROOT (override: TRAQ_HOME); no relative paths
   device.py                 device from config / TRAQ_DEVICE (no hard-coded GPU ids)
   data/                     DPR/BioASQ loaders, JSONL io (one file per task+model), fixture
-  retrieval/                Retriever interface; FAISS+DPR; in-memory test retriever
+  retrieval/                Retriever interface; FAISS+DPR (+ index builder); in-memory test retriever
   generation/               LLMBackend interface; OpenAI, HF/Llama-2, mock
   calibration/              pac.py, conformal.py (threshold), bonferroni.py (split search)
   evaluation/               matching (rouge), metrics, runner (all methods), plot
@@ -106,7 +117,7 @@ component's threshold falls back to "accept everything", which is safe but gives
   **Decision:** the default is one rule everywhere (`match_threshold=0.3`), because the original `run/collect`
   scripts were not available to recover the stricter calibration rule. Known consequence: PAC-TRAQ can undershoot
   1−α in individual runs at larger alpha. Set `calib_match_threshold=0.5` for the conservative behavior.
-- ⚠️ `FaissDenseRetriever`, `OpenAIBackend` and `HFBackend` are written against the library APIs but have
+- ⚠️ `traq build-index`, `FaissDenseRetriever`, `OpenAIBackend` and `HFBackend` are written against the library APIs but have
   not been run (no network/GPU in the build environment).
 
 ## Development
