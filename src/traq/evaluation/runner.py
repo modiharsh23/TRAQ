@@ -72,9 +72,13 @@ def evaluate_all(
     match_threshold: float = 0.3,
     cluster_threshold: float = 0.7,
     weight_search: str = "grid",
+    calib_match_threshold: float | None = None,
 ) -> dict[str, Any]:
     """Run Vanilla, Bonf, PAC-Bonf, TRAQ and PAC-TRAQ. Returns one flat, JSON-able dict."""
     sp = split_examples(examples, seed, fractions)
+    # threshold used to decide which clusters count as "correct" when *calibrating*; the original
+    # code used a stricter value there than at evaluation time. Default: same as evaluation.
+    calib_mt = match_threshold if calib_match_threshold is None else calib_match_threshold
     kw = dict(match_threshold=match_threshold, cluster_threshold=cluster_threshold)
     out: dict[str, Any] = {
         "alpha": alpha,
@@ -84,6 +88,8 @@ def evaluate_all(
         "n_cal_second": len(sp.cal_second),
         "n_test": len(sp.test),
         "target_coverage": 1 - alpha,
+        "match_threshold": match_threshold,
+        "calib_match_threshold": calib_mt,
     }
 
     def record(name: str, r_thr: float, g_thr: float, feasible: bool = True, w: float = 0.5):
@@ -105,18 +111,18 @@ def evaluate_all(
 
         # Bonferroni with an even split
         a_r, a_g = split_alpha(alpha, 0.5)
-        r_thr, g_thr, ok = fit_thresholds(sp.cal_first, a_r, a_g, match_threshold, pac, delta)
+        r_thr, g_thr, ok = fit_thresholds(sp.cal_first, a_r, a_g, calib_mt, pac, delta)
         record(f"{tag}bonf", r_thr, g_thr, ok, 0.5)
 
         # TRAQ: choose the split that minimises set size on the second calibration set
         def objective(w: float, pac: bool = pac) -> float:
             a_r, a_g = split_alpha(alpha, w)
-            r_thr, g_thr, _ = fit_thresholds(sp.cal_first, a_r, a_g, match_threshold, pac, delta)
+            r_thr, g_thr, _ = fit_thresholds(sp.cal_first, a_r, a_g, calib_mt, pac, delta)
             return evaluate_thresholds(sp.cal_second, r_thr, g_thr, **kw).avg_set_size
 
         w = optimize_weight(objective, method=weight_search, seed=seed)
         a_r, a_g = split_alpha(alpha, w)
-        r_thr, g_thr, ok = fit_thresholds(sp.cal_first, a_r, a_g, match_threshold, pac, delta)
+        r_thr, g_thr, ok = fit_thresholds(sp.cal_first, a_r, a_g, calib_mt, pac, delta)
         record(f"{tag}traq", r_thr, g_thr, ok, w)
 
     return out

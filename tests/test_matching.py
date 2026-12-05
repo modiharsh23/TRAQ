@@ -16,3 +16,16 @@ def test_cluster_merges_near_duplicates():
     ids, counts = cluster_answers(["Paris", "Paris", "London", "paris"], 0.7)
     assert counts["Paris"] == 2
     assert ids["Paris"] == ids["paris"] != ids["London"]
+
+
+def test_cached_rouge_matches_rouge_score():
+    from rouge_score import rouge_scorer
+
+    sc = rouge_scorer.RougeScorer(["rouge1"], use_stemmer=True)
+    pairs = [
+        ("Linda Davis", "Reba sings with Linda Davis."),
+        ("running dogs", "dog runs"),
+        ("a", "b c"),
+    ]
+    for a, b in pairs:
+        assert abs(rouge1_f(a, b) - sc.score(a, b)["rouge1"].fmeasure) < 1e-12

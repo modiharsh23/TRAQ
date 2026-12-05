@@ -6,6 +6,7 @@ delta: 0.1                 # PAC failure probability
 seed: 15
 splits: [0.3, 0.3]         # calibration-1 / calibration-2 fractions (rest = test)
 match_threshold: 0.3       # rouge-1 F1 needed to call a generated answer correct
+calib_match_threshold: null  # stricter match used only when calibrating (original code: ~0.5); null = same
 cluster_threshold: 0.7     # rouge-1 F1 above which two answers are merged
 weight_search: grid        # grid | gp  (gp needs scikit-optimize)
 device: auto               # auto | cpu | cuda | cuda:N | mps   (env TRAQ_DEVICE wins)

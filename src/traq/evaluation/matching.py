@@ -19,20 +19,33 @@ def _simple_rouge1_f(ref: str, pred: str) -> float:
 
 
 @lru_cache(maxsize=1)
-def _scorer():
+def _tokenizer():
     try:
-        from rouge_score import rouge_scorer
+        from rouge_score.tokenizers import DefaultTokenizer
 
-        return rouge_scorer.RougeScorer(["rouge1"], use_stemmer=True)
+        return DefaultTokenizer(use_stemmer=True)
     except ImportError:  # pragma: no cover - rouge-score is a hard dependency
         return None
 
 
+@lru_cache(maxsize=500_000)
+def _counts(s: str) -> tuple[Counter, int]:
+    """Tokenise (and stem, like rouge-score) each distinct string only once."""
+    tok = _tokenizer()
+    toks = tok.tokenize(s) if tok else _TOKEN.findall(s.lower())
+    return Counter(toks), len(toks)
+
+
+@lru_cache(maxsize=2_000_000)
 def rouge1_f(ref: str, pred: str) -> float:
-    scorer = _scorer()
-    if scorer is None:  # pragma: no cover
-        return _simple_rouge1_f(ref, pred)
-    return scorer.score(ref, pred)["rouge1"].fmeasure
+    """Rouge-1 F1; identical to ``rouge_score`` but with cached tokenisation."""
+    r, nr = _counts(ref)
+    p, np_ = _counts(pred)
+    overlap = sum((r & p).values())
+    if overlap == 0:
+        return 0.0
+    prec, rec = overlap / np_, overlap / nr
+    return 2 * prec * rec / (prec + rec)
 
 
 def is_match(gold_answers: list[str], pred: str, threshold: float) -> bool:

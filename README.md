@@ -74,7 +74,8 @@ component's threshold falls back to "accept everything", which is safe but gives
 - PAC bound uses `scipy.stats.binom` (the original used a hand-rolled torch log-factorial sum and a
   bisection that could stop early). It is tested against brute force.
 - The correctness threshold (rouge-1 ≥ `match_threshold`, default 0.3) is the same for calibration and
-  evaluation; the original used 0.5 when building true scores and 0.3 when evaluating.
+  evaluation by default; the original appears to have used a stricter value when calibrating
+  (see `calib_match_threshold`).
 - Weight search defaults to a deterministic grid; `weight_search=gp` uses scikit-optimize like the original.
 - A question with no gold-answer generation gets generation true score 0 (the original crashed on `np.max([])`).
 
@@ -82,10 +83,29 @@ component's threshold falls back to "accept everything", which is safe but gives
 
 - ✅ Unit tests for the PAC bound and calibration, end-to-end smoke test (fixture, mock LLM, ~20 s),
   coverage-guarantee test over 10 seeds on a 400-question fixture.
-- ⚠️ **Not yet done:** reproducing the paper's NQ/TriviaQA numbers. That needs the DPR index, an LLM
-  (API key or GPU) and the original collected data; the original Google Drive archive was not
-  available when this was written. Once collected, the expected check is empirical coverage ≥ 1 − α
-  on the held-out split, as in the paper. Fill in the numbers here when you have run it.
+- ✅ Ran on the paper's collected ChatGPT/NQ data (1004 questions; converted with
+  `traq convert-legacy --task nq --model chatgpt --src <collected_data>`; unpickling is restricted to numpy types).
+  5 seeds per alpha, test n≈402, mean coverage / mean set size, `(vN)` = runs out of 5 below 1−α:
+
+  | alpha | paper Bonf | ours Bonf (same match thr) | ours Bonf (calib 0.5) | paper PAC-TRAQ | ours PAC-TRAQ (same) | ours PAC-TRAQ (calib 0.5) |
+  |---|---|---|---|---|---|---|
+  | 0.1 | 0.947 / 9.3 | 0.909 / 6.4 | 0.954 / 21.8 | 0.964 / 10.9 | 0.932 / 6.8 (v0) | 0.954 / 19.8 (v0) |
+  | 0.2 | 0.873 / 5.7 | 0.825 / 4.4 | 0.909 / 10.0 | 0.925 / 6.7 | 0.843 / 4.8 (v0) | 0.953 / 9.1 (v0) |
+  | 0.3 | 0.814 / 4.3 | 0.737 / 3.3 | 0.850 / 6.1 | 0.868 / 4.9 | 0.751 / 3.6 (v2) | 0.914 / 6.1 (v0) |
+  | 0.4 | 0.776 / 3.6 | 0.664 / 2.6 | 0.805 / 4.5 | 0.801 / 4.0 | 0.678 / 2.8 (v1) | 0.844 / 4.8 (v0) |
+  | 0.5 | 0.733 / 3.2 | 0.590 / 2.0 | 0.742 / 3.5 | 0.762 / 3.4 | 0.596 / 2.3 (v0) | 0.769 / 3.8 (v0) |
+
+  Paper numbers are from `collected_results/chatgpt_results.txt` (5 seeds). Vanilla top-1 coverage is 0.68–0.70 in both.
+- ⚠️ **Not an exact reproduction.** Coverage ≥ 1−α is met on average everywhere and the PAC variants are the most
+  conservative, as in the paper, but set sizes differ. The original calibrated "correct" answers with a different
+  (stricter) matching rule than it evaluated with; I could not recover it exactly. Using one rule everywhere
+  (`calib_match_threshold=null`) gives smaller sets but PAC-TRAQ undershoots 1−α in 3 of 25 runs (alpha 0.3/0.4);
+  `calib_match_threshold=0.5` never undershoots but sets are ~1.5–2× the paper's at small alpha. Resolving this needs the
+  original collection script's exact scoring threshold, so the plan's "matching the original results" exit criterion is
+  still open.
+  **Decision:** the default is one rule everywhere (`match_threshold=0.3`), because the original `run/collect`
+  scripts were not available to recover the stricter calibration rule. Known consequence: PAC-TRAQ can undershoot
+  1−α in individual runs at larger alpha. Set `calib_match_threshold=0.5` for the conservative behavior.
 - ⚠️ `FaissDenseRetriever`, `OpenAIBackend` and `HFBackend` are written against the library APIs but have
   not been run (no network/GPU in the build environment).
 

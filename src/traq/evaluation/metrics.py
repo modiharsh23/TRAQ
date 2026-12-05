@@ -9,9 +9,15 @@ import numpy as np
 from traq.evaluation.matching import cluster_answers, is_match
 from traq.types import CalibrationExample
 
+_GEN_SCORE_CACHE: dict = {}
+
 
 def generation_true_score(ex: CalibrationExample, match_threshold: float) -> float:
     """Max probability of a cluster that matches a gold answer (0 if none does)."""
+    key = (id(ex), match_threshold)
+    hit = _GEN_SCORE_CACHE.get(key)
+    if hit is not None and hit[0] is ex:
+        return hit[1]
     best = 0.0
     for p in ex.passages:
         for c in p.clusters:
@@ -19,6 +25,7 @@ def generation_true_score(ex: CalibrationExample, match_threshold: float) -> flo
                 is_match(ex.gold_answers, m, match_threshold) for m in c.members
             ):
                 best = c.prob
+    _GEN_SCORE_CACHE[key] = (ex, best)
     return best
 
 

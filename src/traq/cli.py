@@ -90,6 +90,7 @@ def cmd_evaluate(args) -> int:
         match_threshold=cfg["match_threshold"],
         cluster_threshold=cfg["cluster_threshold"],
         weight_search=cfg["weight_search"],
+        calib_match_threshold=cfg.get("calib_match_threshold"),
     )
     res.update(task=cfg["task"], model=cfg["model"])
     out = Path(args.out) if args.out else results_path(cfg["task"], cfg["model"])
@@ -122,6 +123,17 @@ def cmd_calibrate(args) -> int:
     return 0
 
 
+def cmd_convert(args) -> int:
+    from traq.data import write_jsonl
+    from traq.data.legacy import convert_legacy
+
+    cfg = _cfg(args)
+    ex = convert_legacy(args.src, cfg["task"], args.prefix)
+    out = Path(args.out) if args.out else collected_path(cfg["task"], cfg["model"])
+    logger.info("wrote %d examples to %s", write_jsonl(ex, out), out)
+    return 0
+
+
 def cmd_plot(args) -> int:
     from traq.evaluation.plot import plot_results
 
@@ -149,6 +161,12 @@ def main(argv: list[str] | None = None) -> int:
         else:
             sp.add_argument("--data", help="input path (default derived from task/model)")
         sp.set_defaults(fn=fn)
+    sp = sub.add_parser("convert-legacy", help="convert original TRAQ pickles to JSONL")
+    _common(sp)
+    sp.add_argument("--src", required=True, help="original collected_data folder")
+    sp.add_argument("--prefix", default="chatgpt", help="chatgpt | opensource")
+    sp.add_argument("--out", help="output path")
+    sp.set_defaults(fn=cmd_convert)
     args = parser.parse_args(argv)
     setup_logging("DEBUG" if args.verbose else "INFO")
     return args.fn(args)

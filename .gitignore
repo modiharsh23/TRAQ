@@ -13,3 +13,5 @@ data/collected/
 results/
 finetuned_models/
 .ipynb_checkpoints/
+TRAQ DATA/
+data/original/
