@@ -1,0 +1,24 @@
+# Default experiment config. Override any key on the CLI: traq evaluate --set alpha=0.1 --set delta=0.05
+task: nq
+model: fixture-mock        # tag used in collected-data / result file names
+alpha: 0.2                 # target miscoverage; coverage guarantee is 1 - alpha
+delta: 0.1                 # PAC failure probability
+seed: 15
+splits: [0.3, 0.3]         # calibration-1 / calibration-2 fractions (rest = test)
+match_threshold: 0.3       # rouge-1 F1 needed to call a generated answer correct
+cluster_threshold: 0.7     # rouge-1 F1 above which two answers are merged
+weight_search: grid        # grid | gp  (gp needs scikit-optimize)
+device: auto               # auto | cpu | cuda | cuda:N | mps   (env TRAQ_DEVICE wins)
+
+retrieval:
+  top_k: 20
+  question_encoder: facebook/dpr-question_encoder-multiset-base
+  context_encoder: facebook/dpr-ctx_encoder-multiset-base
+  index_path: null
+
+generation:
+  backend: mock            # mock | openai | llama2
+  model: gpt-3.5-turbo
+  n_samples: 30
+  temperature: 1.0
+  max_tokens: 20

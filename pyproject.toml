@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "traq"
+version = "0.1.0"
+description = "Trustworthy Retrieval-Augmented QA via conformal prediction with PAC guarantees"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+  "numpy>=1.24",
+  "scipy>=1.10",
+  "pyyaml>=6.0",
+  "rouge-score>=0.1.2",
+  "tqdm>=4.65",
+]
+
+[project.optional-dependencies]
+retrieval = ["faiss-cpu>=1.7.4", "torch>=2.1", "transformers>=4.40"]
+openai = ["openai>=1.30", "tenacity>=8.2"]
+llama = ["torch>=2.1", "transformers>=4.40", "accelerate>=0.30"]
+optimize = ["scikit-optimize>=0.9"]
+plot = ["matplotlib>=3.7"]
+dev = ["pytest>=7.4", "ruff>=0.4", "black>=24.0", "pre-commit>=3.5"]
+
+[project.scripts]
+traq = "traq.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+traq = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["slow: end-to-end tests that take more than a few seconds"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.black]
+line-length = 100

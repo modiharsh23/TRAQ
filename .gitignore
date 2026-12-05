@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+venv/
+.env
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+data/raw/
+data/collected/
+results/
+finetuned_models/
+.ipynb_checkpoints/
