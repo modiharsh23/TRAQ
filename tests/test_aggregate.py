@@ -85,3 +85,11 @@ def test_plot_with_intervals(tmp_path):
         "\n".join(json.dumps({**row(a, s, 0.8), **full}) for a in (0.1, 0.2) for s in range(3))
     )
     assert plot_results(f, tmp_path / "p.png").exists()
+
+
+def test_legacy_rows_without_metric_group_with_rouge():
+    old = row(0.2, 0, 0.9)
+    new = row(0.2, 1, 0.9, metric="rouge")
+    s = aggregate([old, new], methods=("bonf",))
+    assert len(s) == 1 and s[0].n_seeds == 2
+    assert len(aggregate([old, row(0.2, 1, 0.9, metric="em")], methods=("bonf",))) == 2

@@ -91,6 +91,7 @@ def cmd_evaluate(args) -> int:
         cluster_threshold=cfg["cluster_threshold"],
         weight_search=cfg["weight_search"],
         calib_match_threshold=cfg.get("calib_match_threshold"),
+        metric=cfg["metric"],
     )
     res.update(task=cfg["task"], model=cfg["model"])
     out = Path(args.out) if args.out else results_path(cfg["task"], cfg["model"])
@@ -116,7 +117,9 @@ def cmd_calibrate(args) -> int:
     sp = split_examples(ex, cfg["seed"], tuple(cfg["splits"]))
     a = cfg["alpha"] / 2
     for pac in (False, True):
-        r, g, ok = fit_thresholds(sp.cal_first, a, a, cfg["match_threshold"], pac, cfg["delta"])
+        r, g, ok = fit_thresholds(
+            sp.cal_first, a, a, cfg["match_threshold"], pac, cfg["delta"], cfg["metric"]
+        )
         print(
             f"{'PAC ' if pac else '    '}retrieval_thr={r:.4f} generation_thr={g:.4f} feasible={ok}"
         )

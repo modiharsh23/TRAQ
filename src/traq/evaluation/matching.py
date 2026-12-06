@@ -48,8 +48,48 @@ def rouge1_f(ref: str, pred: str) -> float:
     return 2 * prec * rec / (prec + rec)
 
 
-def is_match(gold_answers: list[str], pred: str, threshold: float) -> bool:
-    return any(rouge1_f(g, pred) >= threshold for g in gold_answers)
+_ARTICLES = re.compile(r"\b(a|an|the)\b")
+_PUNCT = re.compile(r"[^\w\s]")
+
+
+def normalize_answer(s: str) -> str:
+    """SQuAD/DPR answer normalisation: lowercase, drop punctuation and articles, squeeze spaces."""
+    s = _PUNCT.sub(" ", s.lower())
+    return " ".join(_ARTICLES.sub(" ", s).split())
+
+
+@lru_cache(maxsize=2_000_000)
+def exact_match(ref: str, pred: str) -> float:
+    """1.0 if the normalised strings are identical, else 0.0."""
+    return float(normalize_answer(ref) == normalize_answer(pred))
+
+
+@lru_cache(maxsize=2_000_000)
+def token_f1(ref: str, pred: str) -> float:
+    """SQuAD token F1 on normalised text (no stemming, unlike rouge1_f)."""
+    r, p = normalize_answer(ref).split(), normalize_answer(pred).split()
+    overlap = sum((Counter(r) & Counter(p)).values())
+    if overlap == 0:
+        return 0.0
+    prec, rec = overlap / len(p), overlap / len(r)
+    return 2 * prec * rec / (prec + rec)
+
+
+# How a generated answer is scored against one gold answer. "correct" means score >= threshold;
+# for exact match the score is 0/1, so any threshold in (0, 1] means "identical after normalising".
+METRICS = {"rouge": rouge1_f, "em": exact_match, "f1": token_f1}
+
+
+def get_metric(name: str):
+    try:
+        return METRICS[name]
+    except KeyError:
+        raise ValueError(f"unknown metric {name!r}; choose from {sorted(METRICS)}") from None
+
+
+def is_match(gold_answers: list[str], pred: str, threshold: float, metric: str = "rouge") -> bool:
+    score = get_metric(metric)
+    return any(score(g, pred) >= threshold for g in gold_answers)
 
 
 def cluster_answers(

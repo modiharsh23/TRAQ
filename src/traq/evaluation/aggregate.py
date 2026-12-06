@@ -20,7 +20,7 @@ from scipy import stats
 
 METHODS = ("vanilla", "bonf", "traq", "pac_bonf", "pac_traq")
 # runs are only comparable when these agree; each distinct combination is its own group
-CONFIG_KEYS = ("match_threshold", "calib_match_threshold", "delta")
+CONFIG_KEYS = ("metric", "match_threshold", "calib_match_threshold", "delta")
 
 
 @dataclass
@@ -74,7 +74,8 @@ def load_rows(paths: list[Path]) -> list[dict[str, Any]]:
 
 
 def _cfg(r: dict[str, Any]) -> tuple:
-    return tuple(r.get(k) for k in CONFIG_KEYS)
+    # rows written before the metric option existed were all rouge
+    return tuple(r.get(k, "rouge" if k == "metric" else None) for k in CONFIG_KEYS)
 
 
 def dedupe(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
