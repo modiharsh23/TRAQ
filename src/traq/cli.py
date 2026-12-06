@@ -72,6 +72,7 @@ def cmd_collect(args) -> int:
 def cmd_evaluate(args) -> int:
     from traq.data import read_jsonl
     from traq.evaluation import evaluate_all
+    from traq.evaluation.aggregate import METHODS
 
     cfg = _cfg(args)
     path = Path(args.data) if args.data else collected_path(cfg["task"], cfg["model"])
@@ -92,6 +93,8 @@ def cmd_evaluate(args) -> int:
         weight_search=cfg["weight_search"],
         calib_match_threshold=cfg.get("calib_match_threshold"),
         metric=cfg["metric"],
+        fixed_threshold=cfg["fixed_threshold"],
+        vote_passages=cfg["vote_passages"],
     )
     res.update(task=cfg["task"], model=cfg["model"])
     out = Path(args.out) if args.out else results_path(cfg["task"], cfg["model"])
@@ -101,9 +104,12 @@ def cmd_evaluate(args) -> int:
     print(
         f"target coverage {1 - cfg['alpha']:.2f}  (alpha={cfg['alpha']}, seed={cfg['seed']}, n_test={res['n_test']})"
     )
-    print(f"{'method':<10} {'coverage':>9} {'set size':>9}")
-    for m in ("vanilla", "bonf", "traq", "pac_bonf", "pac_traq"):
-        print(f"{m:<10} {res[m + '_coverage']:>9.3f} {res[m + '_avg_set_size']:>9.2f}")
+    print(f"{'method':<10} {'coverage':>9} {'set size':>9} {'abstain':>8}")
+    for m in METHODS:
+        print(
+            f"{m:<10} {res[m + '_coverage']:>9.3f} {res[m + '_avg_set_size']:>9.2f} "
+            f"{res[m + '_abstention']:>8.3f}"
+        )
     logger.info("appended result to %s", out)
     return 0
 

@@ -11,7 +11,7 @@ import numpy as np
 from traq.calibration.bonferroni import optimize_weight, split_alpha
 from traq.calibration.conformal import compute_threshold
 from traq.calibration.pac import find_maximum_train_error_allow
-from traq.evaluation.metrics import evaluate_thresholds, generation_true_score
+from traq.evaluation.metrics import evaluate_thresholds, generation_true_score, vote_members
 from traq.types import CalibrationExample
 
 
@@ -75,6 +75,8 @@ def evaluate_all(
     weight_search: str = "grid",
     calib_match_threshold: float | None = None,
     metric: str = "rouge",
+    fixed_threshold: float = 0.5,
+    vote_passages: int = 5,
 ) -> dict[str, Any]:
     """Run Vanilla, Bonf, PAC-Bonf, TRAQ and PAC-TRAQ. Returns one flat, JSON-able dict."""
     sp = split_examples(examples, seed, fractions)
@@ -104,10 +106,25 @@ def evaluate_all(
         out[f"{name}_generation_coverage"] = m.generation_coverage
         out[f"{name}_feasible"] = feasible
         out[f"{name}_weight"] = w
+        out[f"{name}_abstention"] = m.abstention_rate
 
     # Vanilla: top-1 passage, every sampled answer, no calibration
     m = evaluate_thresholds(sp.test, -math.inf, 0.0, top1_only=True, **kw)
     out["vanilla_coverage"], out["vanilla_avg_set_size"] = m.coverage, m.avg_set_size
+    out["vanilla_abstention"] = m.abstention_rate
+
+    # Fixed-threshold baseline: top-1 passage, keep answer clusters with probability >= a fixed
+    # cutoff chosen a priori (not calibrated); abstains when no cluster is confident enough.
+    m = evaluate_thresholds(sp.test, -math.inf, fixed_threshold, top1_only=True, **kw)
+    out["fixed_coverage"], out["fixed_avg_set_size"] = m.coverage, m.avg_set_size
+    out["fixed_abstention"] = m.abstention_rate
+    out["fixed_threshold"] = fixed_threshold
+
+    # Self-consistency: one answer, the majority cluster over the top passages.
+    vote = lambda ex: vote_members(ex, vote_passages, cluster_threshold)  # noqa: E731
+    m = evaluate_thresholds(sp.test, -math.inf, 0.0, members_fn=vote, **kw)
+    out["selfcons_coverage"], out["selfcons_avg_set_size"] = m.coverage, m.avg_set_size
+    out["selfcons_abstention"] = m.abstention_rate
 
     for pac in (False, True):
         tag = "pac_" if pac else ""

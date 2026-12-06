@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -31,6 +32,26 @@ def generation_true_score(
     return best
 
 
+def vote_members(
+    ex: CalibrationExample, top_m: int = 5, cluster_threshold: float = 0.7
+) -> list[str]:
+    """Self-consistency voting: pool the sampled answers of the top ``top_m`` passages, merge
+    near-duplicates, and return the members of the single cluster with the most votes."""
+    votes: dict[str, float] = {}
+    for p in ex.passages[:top_m]:
+        for c in p.clusters:
+            for m in c.members:
+                votes[m] = votes.get(m, 0.0) + c.prob / len(c.members)
+    if not votes:
+        return []
+    ids, _ = cluster_answers(list(votes), cluster_threshold)
+    weight: dict[int, float] = {}
+    for a, v in votes.items():
+        weight[ids[a]] = weight.get(ids[a], 0.0) + v
+    best = max(weight, key=lambda k: (weight[k], -k))
+    return [a for a in votes if ids[a] == best]
+
+
 @dataclass
 class SetMetrics:
     coverage: float  # fraction of questions whose answer set contains a correct answer
@@ -38,6 +59,7 @@ class SetMetrics:
     score_coverage: float  # fraction where retrieval AND generation true scores pass thresholds
     retrieval_coverage: float
     generation_coverage: float
+    abstention_rate: float = 0.0  # fraction of questions with an empty answer set
 
 
 def answer_set(
@@ -51,7 +73,8 @@ def answer_set(
     for p in ex.passages:
         if top1_only:
             for c in p.clusters:
-                members.extend(c.members)
+                if c.prob >= generation_thr:
+                    members.extend(c.members)
             break
         if p.retrieval_score < retrieval_thr:
             continue
@@ -69,10 +92,17 @@ def evaluate_thresholds(
     cluster_threshold: float,
     top1_only: bool = False,
     metric: str = "rouge",
+    members_fn: Callable[[CalibrationExample], list[str]] | None = None,
 ) -> SetMetrics:
+    """Coverage / size / abstention of the answer sets. ``members_fn`` replaces the threshold rule
+    (used by baselines that don't threshold, e.g. self-consistency voting)."""
     covered, sizes, score_ok, ret_ok, gen_ok = [], [], [], [], []
     for ex in examples:
-        members = answer_set(ex, retrieval_thr, generation_thr, top1_only)
+        members = (
+            members_fn(ex)
+            if members_fn
+            else answer_set(ex, retrieval_thr, generation_thr, top1_only)
+        )
         covered.append(any(is_match(ex.gold_answers, m, match_threshold, metric) for m in members))
         if members:
             ids, _ = cluster_answers(members, cluster_threshold)
@@ -90,4 +120,5 @@ def evaluate_thresholds(
         score_coverage=float(np.mean(score_ok)),
         retrieval_coverage=float(np.mean(ret_ok)),
         generation_coverage=float(np.mean(gen_ok)),
+        abstention_rate=float(np.mean([s == 0 for s in sizes])),
     )
