@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 from scipy import stats
 
-METHODS = ("vanilla", "bonf", "traq", "pac_bonf", "pac_traq")
+METHODS = ("vanilla", "fixed", "selfcons", "bonf", "traq", "pac_bonf", "pac_traq")
 # runs are only comparable when these agree; each distinct combination is its own group
 CONFIG_KEYS = ("metric", "match_threshold", "calib_match_threshold", "delta")
 
@@ -37,6 +37,7 @@ class Summary:
     violation_rate: float
     viol_lo: float
     viol_hi: float
+    abstention: float  # mean fraction of empty answer sets (nan if not recorded)
     config: dict[str, Any]
 
     def to_dict(self) -> dict[str, Any]:
@@ -104,10 +105,11 @@ def aggregate(
             vr, vlo, vhi = wilson(k, len(rs), level)
             cm, clo, chi = mean_ci(cov, level)
             sm, slo, shi = mean_ci(size, level)
+            ab = [r[f"{m}_abstention"] for r in rs if f"{m}_abstention" in r]
             out.append(
                 Summary(
                     alpha, m, len(rs), cm, clo, chi, sm, slo, shi, vr, vlo, vhi,
-                    dict(zip(CONFIG_KEYS, cfg)),
+                    float(np.mean(ab)) if ab else math.nan, dict(zip(CONFIG_KEYS, cfg)),
                 )
             )  # fmt: skip
     return out
@@ -123,12 +125,12 @@ def format_table(summaries: list[Summary]) -> str:
             lines.append("config: " + ", ".join(f"{k}={v}" for k, v in s.config.items()))
             lines.append(
                 f"{'alpha':>5} {'method':<9} {'n':>3} {'coverage (95% CI)':>26} "
-                f"{'set size (95% CI)':>24} {'violations':>22}"
+                f"{'set size (95% CI)':>24} {'violations':>22} {'abstain':>8}"
             )
         lines.append(
             f"{s.alpha:>5.2f} {s.method:<9} {s.n_seeds:>3} "
             f"{s.cov_mean:>8.3f} [{s.cov_lo:.3f}, {s.cov_hi:.3f}] "
             f"{s.size_mean:>7.2f} [{s.size_lo:.2f}, {s.size_hi:.2f}] "
-            f"{s.violation_rate:>7.1%} [{s.viol_lo:.1%}, {s.viol_hi:.1%}]"
+            f"{s.violation_rate:>7.1%} [{s.viol_lo:.1%}, {s.viol_hi:.1%}] {s.abstention:>8.3f}"
         )
     return "\n".join(lines).lstrip("\n")
