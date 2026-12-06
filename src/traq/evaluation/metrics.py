@@ -12,9 +12,11 @@ from traq.types import CalibrationExample
 _GEN_SCORE_CACHE: dict = {}
 
 
-def generation_true_score(ex: CalibrationExample, match_threshold: float) -> float:
+def generation_true_score(
+    ex: CalibrationExample, match_threshold: float, metric: str = "rouge"
+) -> float:
     """Max probability of a cluster that matches a gold answer (0 if none does)."""
-    key = (id(ex), match_threshold)
+    key = (id(ex), match_threshold, metric)
     hit = _GEN_SCORE_CACHE.get(key)
     if hit is not None and hit[0] is ex:
         return hit[1]
@@ -22,7 +24,7 @@ def generation_true_score(ex: CalibrationExample, match_threshold: float) -> flo
     for p in ex.passages:
         for c in p.clusters:
             if c.prob > best and any(
-                is_match(ex.gold_answers, m, match_threshold) for m in c.members
+                is_match(ex.gold_answers, m, match_threshold, metric) for m in c.members
             ):
                 best = c.prob
     _GEN_SCORE_CACHE[key] = (ex, best)
@@ -66,18 +68,19 @@ def evaluate_thresholds(
     match_threshold: float,
     cluster_threshold: float,
     top1_only: bool = False,
+    metric: str = "rouge",
 ) -> SetMetrics:
     covered, sizes, score_ok, ret_ok, gen_ok = [], [], [], [], []
     for ex in examples:
         members = answer_set(ex, retrieval_thr, generation_thr, top1_only)
-        covered.append(any(is_match(ex.gold_answers, m, match_threshold) for m in members))
+        covered.append(any(is_match(ex.gold_answers, m, match_threshold, metric) for m in members))
         if members:
             ids, _ = cluster_answers(members, cluster_threshold)
             sizes.append(len(set(ids.values())))
         else:
             sizes.append(0)
         r = ex.retrieval_true_score >= retrieval_thr
-        g = generation_true_score(ex, match_threshold) >= generation_thr
+        g = generation_true_score(ex, match_threshold, metric) >= generation_thr
         ret_ok.append(r)
         gen_ok.append(g)
         score_ok.append(r and g)

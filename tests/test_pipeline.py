@@ -66,3 +66,19 @@ def test_cli_end_to_end(tmp_path, monkeypatch, capsys):
     assert row["alpha"] == 0.3 and row["seed"] == 15 and "pac_traq_coverage" in row
     assert main(["calibrate", "--task", "fixture", "--data", str(data)]) == 0
     assert "traq" in capsys.readouterr().out
+
+
+def test_metric_strictness_ordering(small_examples):
+    """EM is the strictest rule, so its answer sets can't cover more than F1's at one threshold."""
+    from traq.evaluation.metrics import evaluate_thresholds
+
+    kw = dict(match_threshold=0.3, cluster_threshold=0.7, top1_only=True)
+    em = evaluate_thresholds(small_examples, -1e9, 0.0, metric="em", **kw)
+    f1 = evaluate_thresholds(small_examples, -1e9, 0.0, metric="f1", **kw)
+    assert em.coverage <= f1.coverage
+
+
+def test_evaluate_all_records_metric(small_examples):
+    res = evaluate_all(small_examples, alpha=0.3, seed=1, metric="em")
+    assert res["metric"] == "em"
+    assert evaluate_all(small_examples, 0.3, 1)["metric"] == "rouge"

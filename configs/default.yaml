@@ -5,7 +5,8 @@ alpha: 0.2                 # target miscoverage; coverage guarantee is 1 - alpha
 delta: 0.1                 # PAC failure probability
 seed: 15
 splits: [0.3, 0.3]         # calibration-1 / calibration-2 fractions (rest = test)
-match_threshold: 0.3       # rouge-1 F1 needed to call a generated answer correct
+metric: rouge             # rouge | em | f1  -- how a generated answer is scored against gold
+match_threshold: 0.3       # score needed to call an answer correct (ignored-ish for em: 0/1)
 calib_match_threshold: null  # stricter match used only when calibrating (original code: ~0.5); null = same
 cluster_threshold: 0.7     # rouge-1 F1 above which two answers are merged
 weight_search: grid        # grid | gp  (gp needs scikit-optimize)

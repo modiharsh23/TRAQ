@@ -40,6 +40,7 @@ def fit_thresholds(
     match_threshold: float,
     pac: bool,
     delta: float,
+    metric: str = "rouge",
 ) -> tuple[float, float, bool]:
     """Thresholds for the two components. Returns (retrieval_thr, generation_thr, feasible).
 
@@ -48,7 +49,7 @@ def fit_thresholds(
     everything for that component, which is trivially safe.
     """
     r_scores = [ex.retrieval_true_score for ex in cal]
-    g_scores = [generation_true_score(ex, match_threshold) for ex in cal]
+    g_scores = [generation_true_score(ex, match_threshold, metric) for ex in cal]
     feasible = True
     thrs = []
     for scores, a in ((r_scores, alpha_r), (g_scores, alpha_g)):
@@ -73,13 +74,14 @@ def evaluate_all(
     cluster_threshold: float = 0.7,
     weight_search: str = "grid",
     calib_match_threshold: float | None = None,
+    metric: str = "rouge",
 ) -> dict[str, Any]:
     """Run Vanilla, Bonf, PAC-Bonf, TRAQ and PAC-TRAQ. Returns one flat, JSON-able dict."""
     sp = split_examples(examples, seed, fractions)
     # threshold used to decide which clusters count as "correct" when *calibrating*; the original
     # code used a stricter value there than at evaluation time. Default: same as evaluation.
     calib_mt = match_threshold if calib_match_threshold is None else calib_match_threshold
-    kw = dict(match_threshold=match_threshold, cluster_threshold=cluster_threshold)
+    kw = dict(match_threshold=match_threshold, cluster_threshold=cluster_threshold, metric=metric)
     out: dict[str, Any] = {
         "alpha": alpha,
         "delta": delta,
@@ -90,6 +92,7 @@ def evaluate_all(
         "target_coverage": 1 - alpha,
         "match_threshold": match_threshold,
         "calib_match_threshold": calib_mt,
+        "metric": metric,
     }
 
     def record(name: str, r_thr: float, g_thr: float, feasible: bool = True, w: float = 0.5):
@@ -111,18 +114,18 @@ def evaluate_all(
 
         # Bonferroni with an even split
         a_r, a_g = split_alpha(alpha, 0.5)
-        r_thr, g_thr, ok = fit_thresholds(sp.cal_first, a_r, a_g, calib_mt, pac, delta)
+        r_thr, g_thr, ok = fit_thresholds(sp.cal_first, a_r, a_g, calib_mt, pac, delta, metric)
         record(f"{tag}bonf", r_thr, g_thr, ok, 0.5)
 
         # TRAQ: choose the split that minimises set size on the second calibration set
         def objective(w: float, pac: bool = pac) -> float:
             a_r, a_g = split_alpha(alpha, w)
-            r_thr, g_thr, _ = fit_thresholds(sp.cal_first, a_r, a_g, calib_mt, pac, delta)
+            r_thr, g_thr, _ = fit_thresholds(sp.cal_first, a_r, a_g, calib_mt, pac, delta, metric)
             return evaluate_thresholds(sp.cal_second, r_thr, g_thr, **kw).avg_set_size
 
         w = optimize_weight(objective, method=weight_search, seed=seed)
         a_r, a_g = split_alpha(alpha, w)
-        r_thr, g_thr, ok = fit_thresholds(sp.cal_first, a_r, a_g, calib_mt, pac, delta)
+        r_thr, g_thr, ok = fit_thresholds(sp.cal_first, a_r, a_g, calib_mt, pac, delta, metric)
         record(f"{tag}traq", r_thr, g_thr, ok, w)
 
     return out

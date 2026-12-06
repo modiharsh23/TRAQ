@@ -91,6 +91,7 @@ def cmd_evaluate(args) -> int:
         cluster_threshold=cfg["cluster_threshold"],
         weight_search=cfg["weight_search"],
         calib_match_threshold=cfg.get("calib_match_threshold"),
+        metric=cfg["metric"],
     )
     res.update(task=cfg["task"], model=cfg["model"])
     out = Path(args.out) if args.out else results_path(cfg["task"], cfg["model"])
@@ -116,7 +117,9 @@ def cmd_calibrate(args) -> int:
     sp = split_examples(ex, cfg["seed"], tuple(cfg["splits"]))
     a = cfg["alpha"] / 2
     for pac in (False, True):
-        r, g, ok = fit_thresholds(sp.cal_first, a, a, cfg["match_threshold"], pac, cfg["delta"])
+        r, g, ok = fit_thresholds(
+            sp.cal_first, a, a, cfg["match_threshold"], pac, cfg["delta"], cfg["metric"]
+        )
         print(
             f"{'PAC ' if pac else '    '}retrieval_thr={r:.4f} generation_thr={g:.4f} feasible={ok}"
         )
@@ -168,6 +171,25 @@ def cmd_plot(args) -> int:
     return 0
 
 
+def cmd_aggregate(args) -> int:
+    from traq.evaluation.aggregate import aggregate, format_table, load_rows
+
+    cfg = _cfg(args)
+    paths = [Path(p) for p in args.data] if args.data else [results_path(cfg["task"], cfg["model"])]
+    rows = load_rows(paths)
+    if not rows:
+        logger.error("no results in %s", ", ".join(map(str, paths)))
+        return 2
+    summaries = aggregate(rows, level=args.level)
+    print(format_table(summaries))
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps([s.to_dict() for s in summaries], indent=2))
+        logger.info("wrote %s", out)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="traq", description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -185,6 +207,13 @@ def main(argv: list[str] | None = None) -> int:
         else:
             sp.add_argument("--data", help="input path (default derived from task/model)")
         sp.set_defaults(fn=fn)
+    sp = sub.add_parser("aggregate", help="mean +/- CI and violation rate across seeds")
+    _common(sp)
+    sp.add_argument("--data", nargs="+", help="results .jsonl file(s) (default from task/model)")
+    sp.add_argument("--level", type=float, default=0.95, help="confidence level")
+    sp.add_argument("--out", help="write summaries as JSON")
+    sp.set_defaults(fn=cmd_aggregate)
+
     sp = sub.add_parser("build-index", help="embed passages and build a FAISS index")
     _common(sp)
     sp.add_argument("--passages", help="passages .jsonl ({id,text}) or DPR .tsv")
