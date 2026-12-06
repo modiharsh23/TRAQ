@@ -9,7 +9,7 @@ from collections.abc import Iterable
 
 from tqdm import tqdm
 
-from traq.evaluation.matching import cluster_answers
+from traq.evaluation.matching import cluster_answers, is_match
 from traq.generation.base import LLMBackend, build_prompt
 from traq.retrieval.base import Retriever
 from traq.types import CalibrationExample, Cluster, PassageRecord, Question
@@ -56,7 +56,19 @@ def collect(
     top_k: int = 20,
     n_samples: int = 30,
     cluster_threshold: float = 0.7,
+    gold_context: bool = True,
+    drop_infeasible: bool = True,
+    match_threshold: float = 0.3,
+    metric: str = "rouge",
 ) -> list[CalibrationExample]:
+    """Collect calibration data.
+
+    As in the original TRAQ, ``gold_context`` also samples ``n_samples`` answers with the top
+    retrieved *gold* passage as context; the probability of the best correct cluster there is the
+    generation calibration score. ``drop_infeasible`` then removes questions whose gold passage was
+    not retrieved or whose gold-context answers are all wrong -- the guarantee is then conditional on
+    such "feasible" questions, exactly as in the paper.
+    """
     questions = list(questions)
     retrieved = retriever.retrieve([q.question for q in questions], top_k)
     examples = []
@@ -64,15 +76,33 @@ def collect(
         list(zip(questions, retrieved)), desc="collect", disable=len(questions) < 20
     ):
         recs = []
+        gold_text = None
         for p in sorted(passages, key=lambda r: -r.score):
             samples = backend.generate(build_prompt(q.question, p.text), n_samples)
+            is_gold = has_answer(q.answers, p.text)
+            if is_gold and gold_text is None:
+                gold_text = p.text
             recs.append(
                 PassageRecord(
                     passage_id=p.passage_id,
                     retrieval_score=p.score,
-                    is_gold=has_answer(q.answers, p.text),
+                    is_gold=is_gold,
                     clusters=build_clusters([s.text for s in samples], cluster_threshold),
                 )
             )
-        examples.append(CalibrationExample(q.question_id, q.question, q.answers, recs))
+        gold_score = None
+        if gold_context and gold_text is not None:
+            samples = backend.generate(build_prompt(q.question, gold_text), n_samples)
+            gold_clusters = build_clusters([s.text for s in samples], cluster_threshold)
+            gold_score = max(
+                (
+                    c.prob
+                    for c in gold_clusters
+                    if any(is_match(q.answers, m, match_threshold, metric) for m in c.members)
+                ),
+                default=0.0,
+            )
+        if drop_infeasible and (gold_text is None or (gold_context and not gold_score)):
+            continue
+        examples.append(CalibrationExample(q.question_id, q.question, q.answers, recs, gold_score))
     return examples

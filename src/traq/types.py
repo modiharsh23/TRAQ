@@ -43,6 +43,10 @@ class CalibrationExample:
     question: str
     gold_answers: list[str]
     passages: list[PassageRecord]  # sorted by retrieval_score, descending
+    # Original TRAQ's generation calibration score: probability of a correct answer cluster when
+    # the LLM is given the *gold* passage (a separate 30-sample generation). None -> not collected,
+    # fall back to recomputing from the retrieved passages' clusters (more lenient; see README).
+    gold_true_score: float | None = None
 
     @property
     def retrieval_true_score(self) -> float:
@@ -64,7 +68,13 @@ class CalibrationExample:
             )
             for p in d["passages"]
         ]
-        return cls(d["question_id"], d["question"], list(d["gold_answers"]), passages)
+        return cls(
+            d["question_id"],
+            d["question"],
+            list(d["gold_answers"]),
+            passages,
+            d.get("gold_true_score"),
+        )
 
 
 @dataclass

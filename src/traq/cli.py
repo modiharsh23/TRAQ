@@ -60,8 +60,18 @@ def cmd_collect(args) -> int:
         questions = load_questions(task, limit)
         retriever = FaissDenseRetriever(r["index_path"], r["question_encoder"], cfg["device"])
         top_k = r["top_k"]
+    c = cfg.get("collect", {})
     examples = collect(
-        questions, retriever, make_backend(cfg), top_k, g["n_samples"], cfg["cluster_threshold"]
+        questions,
+        retriever,
+        make_backend(cfg),
+        top_k,
+        g["n_samples"],
+        cfg["cluster_threshold"],
+        gold_context=c.get("gold_context", True),
+        drop_infeasible=c.get("drop_infeasible", True),
+        match_threshold=cfg["match_threshold"],
+        metric=cfg.get("metric", "rouge"),
     )
     out = Path(args.out) if args.out else collected_path(task, cfg["model"])
     n = write_jsonl(examples, out)
@@ -161,7 +171,7 @@ def cmd_convert(args) -> int:
     from traq.data.legacy import convert_legacy
 
     cfg = _cfg(args)
-    ex = convert_legacy(args.src, cfg["task"], args.prefix)
+    ex = convert_legacy(args.src, cfg["task"], args.prefix, args.gold_from)
     out = Path(args.out) if args.out else collected_path(cfg["task"], cfg["model"])
     logger.info("wrote %d examples to %s", write_jsonl(ex, out), out)
     return 0
@@ -233,6 +243,9 @@ def main(argv: list[str] | None = None) -> int:
     _common(sp)
     sp.add_argument("--src", required=True, help="original collected_data folder")
     sp.add_argument("--prefix", default="chatgpt", help="chatgpt | opensource")
+    sp.add_argument(
+        "--gold-from", help="DPR biencoder-<task>-dev.json to look up gold answers (trivia, squad1)"
+    )
     sp.add_argument("--out", help="output path")
     sp.set_defaults(fn=cmd_convert)
     args = parser.parse_args(argv)

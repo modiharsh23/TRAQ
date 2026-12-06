@@ -16,7 +16,13 @@ _GEN_SCORE_CACHE: dict = {}
 def generation_true_score(
     ex: CalibrationExample, match_threshold: float, metric: str = "rouge"
 ) -> float:
-    """Max probability of a cluster that matches a gold answer (0 if none does)."""
+    """Generation calibration score of a question.
+
+    Uses the stored gold-context score (original TRAQ definition) when present; otherwise the max
+    probability of a retrieved-passage cluster that matches a gold answer (0 if none does).
+    """
+    if ex.gold_true_score is not None:
+        return ex.gold_true_score
     key = (id(ex), match_threshold, metric)
     hit = _GEN_SCORE_CACHE.get(key)
     if hit is not None and hit[0] is ex:
