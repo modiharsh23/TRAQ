@@ -7,12 +7,16 @@ seed: 15
 splits: [0.3, 0.3]         # calibration-1 / calibration-2 fractions (rest = test)
 metric: rouge             # rouge | em | f1  -- how a generated answer is scored against gold
 match_threshold: 0.3       # score needed to call an answer correct (ignored-ish for em: 0/1)
-calib_match_threshold: null  # stricter match used only when calibrating (original code: ~0.5); null = same
+calib_match_threshold: null  # experiments only: different match threshold when calibrating; null = same as match_threshold (what the original did)
 fixed_threshold: 0.5       # baseline: keep top-1 clusters with prob >= this (uncalibrated)
 vote_passages: 5           # baseline: self-consistency votes over this many top passages
 cluster_threshold: 0.7     # rouge-1 F1 above which two answers are merged
 weight_search: grid        # grid | gp  (gp needs scikit-optimize)
 device: auto               # auto | cpu | cuda | cuda:N | mps   (env TRAQ_DEVICE wins)
+
+collect:
+  gold_context: true        # also sample answers given the gold passage -> generation calibration score (original TRAQ)
+  drop_infeasible: true     # keep only questions where gold was retrieved AND the gold-context answer is correct (original TRAQ)
 
 retrieval:
   top_k: 20
